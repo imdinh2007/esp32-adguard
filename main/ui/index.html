@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32-S3 AdGuard</title>
+<style>
+:root{--bg:#0f1419;--card:#182028;--line:#273340;--tx:#e6edf3;--mut:#8b9bb0;--ok:#2ecc71;--blk:#ff5c6c;--cn:#f59e0b;--bp:#a855f7;--ac:#38bdf8;--ca:#22d3ee}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx);padding:14px;max-width:1100px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:10px}.dot{width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.off{background:var(--blk);box-shadow:0 0 8px var(--blk)}
+h1{font-size:17px;font-weight:700}.sub{font-size:12px;color:var(--mut)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn{background:#23303d;color:var(--tx);border:1px solid var(--line);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600}
+button:hover{border-color:var(--ac)}button.pri{background:#0ea5e9;border-color:#0ea5e9;color:#05131f}button.dan{background:#3a1d24;border-color:#7f2a38;color:#ffb4bc}button.ok{background:#163829;border-color:#266b4c;color:#9ff0be}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}.stat .k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.4px}.stat .v{font-size:21px;font-weight:700;margin-top:4px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tab{padding:8px 14px;border-radius:8px;background:var(--card);border:1px solid var(--line);cursor:pointer;font-size:13px;color:var(--mut)}.tab.active{color:var(--tx);border-color:var(--ac);background:#1b2c3b}
+.panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}.panel.active{display:block}
+input[type=text],input[type=password],input[type=number],select,textarea{width:100%;background:#0c1116;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:13px ui-monospace,SFMono-Regular,Consolas,monospace}
+textarea{min-height:180px;resize:vertical}
+.toolbar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}.toolbar input{flex:1;min-width:180px}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--mut);font-weight:600}
+td.dom{font-family:ui-monospace,Consolas,monospace;word-break:break-all;max-width:360px}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.3px}
+.b-ALLOWED{background:#123322;color:#6ee7b7}.b-CACHED{background:#0f2f38;color:#67e8f9}.b-BLOCKED,.b-USER-BLOCK{background:#3a1720;color:#fda4af}.b-CNAME-BLOCK{background:#3a280d;color:#fcd34d}.b-BYPASS-BLOCK{background:#2d1a45;color:#d8b4fe}.b-ERROR{background:#333;color:#ccc}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.field{margin-bottom:10px}.field label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}
+.chk{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13px;cursor:pointer}.chk input{width:auto}
+.toast{position:fixed;bottom:16px;right:16px;background:#1b2c3b;border:1px solid var(--ac);padding:10px 14px;border-radius:8px;font-size:12px;display:none;z-index:99}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div id="dot" class="dot"></div>
+    <div>
+      <h1>ESP32-S3 AdGuard</h1>
+      <div id="meta" class="sub">Connecting...</div>
+    </div>
+  </div>
+  <div class="controls">
+    <button id="btnToggle" class="pri" onclick="toggleMaster()">Disable</button>
+    <button onclick="pauseFor(300)">Pause 5m</button>
+    <button onclick="pauseFor(1800)">Pause 30m</button>
+  </div>
+</header>
+
+<section class="stats">
+  <div class="stat"><div class="k">Total Queries</div><div id="stTotal" class="v">0</div></div>
+  <div class="stat"><div class="k">Blocked</div><div id="stBlocked" class="v" style="color:var(--blk)">0 (0%)</div></div>
+  <div class="stat"><div class="k">CNAME Cloaks</div><div id="stCname" class="v" style="color:var(--cn)">0</div></div>
+  <div class="stat"><div class="k">Cache Hits</div><div id="stCached" class="v" style="color:var(--ca)">0</div></div>
+  <div class="stat"><div class="k">Bypass Defended</div><div id="stBypass" class="v" style="color:var(--bp)">0</div></div>
+  <div class="stat"><div class="k">Active Rules</div><div id="stRules" class="v" style="color:var(--ac)">0</div></div>
+</section>
+
+<nav class="tabs">
+  <div class="tab active" onclick="openTab('logs',this)">Live Query Log</div>
+  <div class="tab" onclick="openTab('rules',this)">Custom Rules</div>
+  <div class="tab" onclick="openTab('lists',this)">Blocklists</div>
+  <div class="tab" onclick="openTab('settings',this)">Settings</div>
+</nav>
+
+<section id="tab-logs" class="panel active">
+  <div class="toolbar">
+    <input id="logSearch" type="text" placeholder="Filter by domain, client, or status..." oninput="renderLogs()">
+    <button onclick="loadLogs()">Refresh</button>
+    <span id="wsState" class="sub">WS: connecting</span>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Client</th><th>Domain</th><th>Type</th><th>Status</th><th>ms</th><th>Action</th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="tab-rules" class="panel">
+  <div class="grid2">
+    <div class="field"><label>Custom Allowlist (one domain per line, overrides blocklists)</label><textarea id="txtAllow" placeholder="example.com"></textarea></div>
+    <div class="field"><label>Custom Denylist (one domain per line)</label><textarea id="txtDeny" placeholder="ads.example.com"></textarea></div>
+  </div>
+  <button class="pri" onclick="saveCustomRules()">Save & Apply Rules</button>
+</section>
+
+<section id="tab-lists" class="panel">
+  <div class="field"><label>Blocklist URLs (one HTTPS AdGuard/Hosts URL per line)</label><textarea id="txtLists"></textarea></div>
+  <div class="toolbar">
+    <button onclick="saveLists()">Save URLs</button>
+    <button class="pri" onclick="updateListsNow()">Update Now</button>
+    <span id="updStatus" class="sub">Idle</span>
+  </div>
+</section>
+
+<section id="tab-settings" class="panel">
+  <div class="grid2">
+    <div>
+      <div class="field"><label>Network Mode</label>
+        <select id="cfgMode">
+          <option value="0">Mode A: AP+STA NAT Mini-Router (192.168.4.1)</option>
+          <option value="1">Mode B: USB-NCM DNS Dongle (10.53.0.1, USB-NAT)</option>
+          <option value="2">Mode C: Direct LAN STA Only</option>
+        </select>
+      </div>
+      <div class="field"><label>Dorm Wi-Fi SSID (2.4 GHz)</label><input id="cfgStaSsid" type="text"></div>
+      <div class="field"><label>Dorm Wi-Fi Password (leave blank to keep)</label><input id="cfgStaPass" type="password" placeholder="••••••••"></div>
+      <div class="field"><label>SoftAP SSID (Mode A)</label><input id="cfgApSsid" type="text"></div>
+      <div class="field"><label>SoftAP Password (min 8 chars, blank to keep)</label><input id="cfgApPass" type="password" placeholder="••••••••"></div>
+    </div>
+    <div>
+      <div class="field"><label>Primary DoT Host (port 853)</label><input id="cfgDotHost" type="text"></div>
+      <div class="field"><label>DoT TLS SNI / Hostname</label><input id="cfgDotSni" type="text"></div>
+      <div class="field"><label>Fallback DoH URL (RFC 8484)</label><input id="cfgDohUrl" type="text"></div>
+      <div class="field"><label>Auto-Update Interval (hours, 0 = off)</label><input id="cfgUpdHrs" type="number" min="0" max="720"></div>
+      <label class="chk"><input id="cfgCanary" type="checkbox"> Block DoH / iCloud Relay / DDR canaries</label>
+      <label class="chk"><input id="cfgDohDom" type="checkbox"> Block known DoH provider hostnames</label>
+      <label class="chk"><input id="cfgHijack" type="checkbox"> NAT hijack hardcoded UDP/53 DNS</label>
+      <label class="chk"><input id="cfgBlk853" type="checkbox"> NAT block outbound port-853 DoT/DoQ</label>
+      <label class="chk"><input id="cfgStealth" type="checkbox"> Stealth HTTPS Sinkhole (Pixelserv-TLS — defeats anti-adblock popups)</label>
+      <div class="toolbar" style="margin-top:6px"><a class="btn" href="/ca.crt">Download Local CA Cert (ca.crt)</a></div>
+    </div>
+  </div>
+  <div class="toolbar" style="margin-top:8px">
+    <button class="pri" onclick="saveConfig()">Save Settings</button>
+    <button class="dan" onclick="rebootDevice()">Reboot Device</button>
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let logs = [], enabled = true, ws = null;
+const $ = id => document.getElementById(id);
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._tm);t._tm=setTimeout(()=>t.style.display='none',2800);}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function openTab(name,el){document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));el.classList.add('active');$('tab-'+name).classList.add('active');if(name==='rules')loadCustomRules();if(name==='lists')loadLists();if(name==='settings')loadConfig();}
+
+async function api(url, method='GET', body=null){
+  const opt = {method, headers:{}};
+  if(body!==null){opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}
+  const r = await fetch(url, opt);
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+
+async function loadStatus(){
+  try{
+    const s = await api('/api/status');
+    enabled = s.enabled;
+    $('dot').className = 'dot' + (s.enabled ? '' : ' off');
+    const p = s.pause_rem_sec > 0 ? ` (paused ${s.pause_rem_sec}s)` : '';
+    $('btnToggle').textContent = s.enabled ? 'Disable' : ('Resume' + p);
+    $('meta').textContent = `${s.mode} | Local: ${s.local_ip} | Uplink: ${s.sta_ip} | Upstream: ${s.upstream} | SRAM: ${s.free_sram_kb}KB | PSRAM: ${Math.round(s.free_psram_kb/1024*10)/10}MB`;
+    const pct = s.total ? Math.round(s.blocked*1000/s.total)/10 : 0;
+    $('stTotal').textContent = s.total.toLocaleString();
+    $('stBlocked').textContent = `${s.blocked.toLocaleString()} (${pct}%)`;
+    $('stCname').textContent = s.cname_blocked.toLocaleString();
+    $('stCached').textContent = s.cached.toLocaleString();
+    $('stBypass').textContent = s.bypass_blocked.toLocaleString();
+    $('stRules').textContent = `${(s.deny_rules+s.user_deny).toLocaleString()} / ${s.allow_rules+s.user_allow}`;
+    if(s.updater) $('updStatus').textContent = s.updater.running ? `${s.updater.msg} (${s.updater.rules_parsed} rules)` : s.updater.msg;
+  }catch(e){$('meta').textContent='Offline';}
+}
+
+async function toggleMaster(){await api('/api/toggle','POST',{enabled:!enabled});loadStatus();toast(enabled?'Blocking disabled':'Blocking enabled');}
+async function pauseFor(sec){await api('/api/toggle','POST',{pause_sec:sec});loadStatus();toast(`Paused for ${sec/60} min`);}
+
+function renderLogs(){
+  const q = $('logSearch').value.trim().toLowerCase();
+  const rows = logs.filter(e => !q || e.domain.toLowerCase().includes(q) || e.client.includes(q) || e.status.toLowerCase().includes(q)).slice(0,150);
+  $('logBody').innerHTML = rows.map(e => {
+    const blocked = e.status.includes('BLOCK');
+    const act = blocked
+      ? `<button class="ok" onclick="quickRule('allow','${esc(e.domain)}')">Allow</button>`
+      : `<button class="dan" onclick="quickRule('block','${esc(e.domain)}')">Block</button>`;
+    return `<tr><td>${esc(e.client)}</td><td class="dom">${esc(e.domain)}</td><td>${esc(e.qtype)}</td><td><span class="badge b-${esc(e.status)}">${esc(e.status)}</span></td><td>${e.ms}</td><td>${act}</td></tr>`;
+  }).join('');
+}
+
+async function loadLogs(){logs = await api('/api/logs');renderLogs();}
+async function quickRule(action, domain){await api('/api/rules/quick','POST',{action,domain});toast(`${action==='allow'?'Allowed':'Blocked'} ${domain}`);loadStatus();}
+
+async function loadCustomRules(){const d = await api('/api/rules/custom');$('txtAllow').value=d.allow||'';$('txtDeny').value=d.deny||'';}
+async function saveCustomRules(){await api('/api/rules/custom','POST',{allow:$('txtAllow').value,deny:$('txtDeny').value});toast('Custom rules saved');loadStatus();}
+
+async function loadLists(){const d = await api('/api/lists');$('txtLists').value=d.urls||'';if(d.updater)$('updStatus').textContent=d.updater.msg;}
+async function saveLists(){await api('/api/lists','POST',{urls:$('txtLists').value});toast('Blocklist URLs saved');}
+async function updateListsNow(){await saveLists();await api('/api/lists/update','POST',{});toast('Update started in background');loadStatus();}
+
+async function loadConfig(){
+  const c = await api('/api/config');
+  $('cfgMode').value=c.net_mode;$('cfgStaSsid').value=c.sta_ssid||'';$('cfgStaPass').value='';
+  $('cfgApSsid').value=c.ap_ssid||'';$('cfgApPass').value='';
+  $('cfgDotHost').value=c.dot_host||'';$('cfgDotSni').value=c.dot_sni||'';$('cfgDohUrl').value=c.doh_url||'';
+  $('cfgUpdHrs').value=c.auto_update_hours||0;
+  $('cfgCanary').checked=c.bypass_canary;$('cfgDohDom').checked=c.bypass_doh_domains;
+  $('cfgHijack').checked=c.bypass_nat_hijack53;$('cfgBlk853').checked=c.bypass_nat_block853;
+  $('cfgStealth').checked=!!c.stealth_sinkhole;
+}
+async function saveConfig(){
+  await api('/api/config','POST',{
+    net_mode:parseInt($('cfgMode').value,10),
+    sta_ssid:$('cfgStaSsid').value,sta_pass:$('cfgStaPass').value,
+    ap_ssid:$('cfgApSsid').value,ap_pass:$('cfgApPass').value,
+    dot_host:$('cfgDotHost').value,dot_sni:$('cfgDotSni').value,doh_url:$('cfgDohUrl').value,
+    auto_update_hours:parseInt($('cfgUpdHrs').value,10)||0,
+    bypass_canary:$('cfgCanary').checked,bypass_doh_domains:$('cfgDohDom').checked,
+    bypass_nat_hijack53:$('cfgHijack').checked,bypass_nat_block853:$('cfgBlk853').checked,
+    stealth_sinkhole:$('cfgStealth').checked
+  });
+  toast('Settings saved (reboot to apply Wi-Fi/mode changes)');
+}
+async function rebootDevice(){if(!confirm('Reboot ESP32-S3 now?'))return;await api('/api/reboot','POST',{});toast('Rebooting...');}
+
+function connectWS(){
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  ws = new WebSocket(proto + location.host + '/ws/logs');
+  ws.onopen = () => $('wsState').textContent = 'WS: live';
+  ws.onclose = () => { $('wsState').textContent = 'WS: reconnecting'; setTimeout(connectWS, 3000); };
+  ws.onmessage = ev => {
+    try{const e = JSON.parse(ev.data);logs.unshift(e);if(logs.length>250)logs.pop();if($('tab-logs').classList.contains('active'))renderLogs();}catch(_){}
+  };
+}
+
+loadStatus();loadLogs();connectWS();
+setInterval(loadStatus, 3000);
+</script>
+</body>
+</html>

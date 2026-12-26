@@ -1,0 +1,7 @@
+## IDF Component Manager Manifest File
+dependencies:
+  idf: '>=5.1.0'
+  joltwallet/littlefs: ^1.16.0
+  espressif/mdns: ^1.4.0
+  espressif/esp_tinyusb: ^1.7.0
+  espressif/cjson: ^1.7.19

@@ -1,0 +1,23 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "config_store.c"
+        "list_updater.c"
+        "core/filter_engine.c"
+        "core/dns_wire.c"
+        "core/dns_cache.c"
+        "core/query_log.c"
+        "net/nat_firewall.c"
+        "net/net_manager.c"
+        "net/upstream_dns.c"
+        "net/dns_server.c"
+        "net/pixelserv_tls.c"
+        "ui/web_server.c"
+    INCLUDE_DIRS
+        "."
+        "core"
+        "net"
+        "ui"
+    EMBED_FILES
+        "ui/index.html.gz"
+)

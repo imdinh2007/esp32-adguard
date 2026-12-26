@@ -1,0 +1,12 @@
+# ESP-IDF build artifacts
+build/
+
+# Generated configuration and dependency components
+sdkconfig
+sdkconfig.old
+managed_components/
+
+# Firmware binaries / debug symbols
+*.bin
+*.elf
+*.map
